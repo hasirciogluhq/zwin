@@ -291,10 +291,15 @@ windows_tests! {
     }
 
     fn services() {
+        // A path with a drive means a file in Windows, and on Windows a full local path has one too.
         let exe = windows_exe();
-        let exe = exe.to_str().unwrap();
+        let create = |args: &[&str]| {
+            let args = [&["sc", "create", "./zwin.exe"][..], args].concat();
+            zwin(&args).current_dir(exe.parent().unwrap()).output().unwrap()
+        };
         let name = format!("zwin-test-{}", std::process::id());
-        ok(&["sc", "create", exe, "--name", &name, "--no-start"]);
+        let o = create(&["--name", &name, "--no-start"]);
+        assert!(o.status.success(), "{}", err(&o));
         assert!(ok(&["sc", "status", &name]).contains("STOPPED"));
         assert!(ok(&["sc", "qc", &name]).contains(&format!(r"C:\zwin\services\{name}\zwin.exe")));
         assert!(ok(&["sc", "list", "--all"]).contains(&name));
@@ -302,10 +307,10 @@ windows_tests! {
         assert!(running.contains("RUNNING") && !running.contains(&name), "{running}");
         assert!(ok(&["sc", "list", "--drivers"]).contains("RUNNING"));
 
-        let again = run(&["sc", "create", exe, "--name", &name, "--no-start"]);
+        let again = create(&["--name", &name, "--no-start"]);
         assert!(err(&again).contains("--replace"), "{}", err(&again));
         // zwin.exe is no service, so the start fails and the reason is explained.
-        let o = run(&["sc", "create", exe, "--name", &name, "--replace"]);
+        let o = create(&["--name", &name, "--replace"]);
         assert!(!o.status.success() && err(&o).contains("does not act as a Windows service"), "{}", err(&o));
 
         ok(&["sc", "delete", &name]);
