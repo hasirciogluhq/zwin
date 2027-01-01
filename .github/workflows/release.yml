@@ -1,0 +1,62 @@
+name: release
+
+# release-please keeps one release pull request open on main. Merging it makes the tag and a draft release. The files
+# are built and tested then, and only when all of that has passed they are attached and the release is published.
+
+on:
+  push:
+    branches: [main]
+  # Finishes a release whose build failed for a reason outside the code.
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: tag of the draft release, such as v1.0.0
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release-please:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+    outputs:
+      created: ${{ steps.release.outputs.release_created }}
+      tag: ${{ steps.release.outputs.tag_name }}
+    steps:
+      - id: release
+        uses: googleapis/release-please-action@v5
+
+  ci:
+    needs: release-please
+    if: ${{ !cancelled() && needs.release-please.result != 'failure' }}
+    uses: ./.github/workflows/ci.yml
+    with:
+      ref: ${{ inputs.tag || needs.release-please.outputs.tag }}
+
+  publish:
+    needs: [release-please, ci]
+    if: ${{ !cancelled() && needs.ci.result == 'success' && (inputs.tag || needs.release-please.outputs.created == 'true') }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ inputs.tag || needs.release-please.outputs.tag }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: dist
+          path: dist
+      - run: cd dist && sha256sum --check SHA256SUMS
+      - run: gh release upload "$TAG" dist/* --clobber
+      - run: gh release edit "$TAG" --draft=false --latest

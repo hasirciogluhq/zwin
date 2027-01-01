@@ -1,0 +1,17 @@
+Common/Microsoft-WinVOS-Apps-Package.cab
+Common/Microsoft-WinVOS-COM-Package.cab
+Common/Microsoft-WinVOS-Connectivity-Devices-Package.cab
+Common/Microsoft-WinVOS-Connectivity-Package.cab
+Common/Microsoft-WinVOS-DiskTools-Package.cab
+Common/Microsoft-WinVOS-Driver-Support-Package.cab
+Common/Microsoft-WinVOS-Filesystems-Package.cab
+Common/Microsoft-WinVOS-Fonts-Package.cab
+Common/Microsoft-WinVOS-GDIPlus-Package.cab
+Common/Microsoft-WinVOS-Graphics-Package.cab
+Common/Microsoft-WinVOS-Graphics-UXTheme-Package.cab
+Common/Microsoft-WinVOS-PnP-Package.cab
+Common/Microsoft-Windows-CoreSystem-ClassExtensions-Package.cab
+Common/Microsoft-Windows-CoreSystem-OnecoreDrivers-Package.cab
+Common/Microsoft-Windows-OpenGL-Package.cab
+Extra/Microsoft-OneCore-SerialConsole-Package.cab
+Extra/Microsoft-WinVOS-Inbox-Drivers-Connectivity-Package.cab

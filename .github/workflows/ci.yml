@@ -1,0 +1,118 @@
+name: ci
+
+# Lints, builds every release file on Linux, and tests those files on real macOS and Windows.
+# release.yml calls it for every push to main and publishes exactly the files that were tested.
+
+on:
+  pull_request:
+  workflow_call:
+    inputs:
+      ref:
+        description: what to build; the commit of the event when empty
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  lint:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
+      - run: rustup toolchain install stable --profile minimal --component rustfmt,clippy && rustup default stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo fmt --check
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: cargo test --locked
+      - run: shellcheck install.sh scripts/*.sh
+
+  # Windows with cargo-xwin, macOS with zig as the linker; the Windows program goes into the macOS ones.
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
+      - run: |
+          rustup toolchain install stable --profile minimal --component clippy \
+            --target x86_64-pc-windows-msvc,aarch64-apple-darwin,x86_64-apple-darwin
+          rustup default stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-xwin,cargo-zigbuild
+      - uses: mlugg/setup-zig@v2
+        with:
+          version: 0.15.2
+      - name: Windows
+        env:
+          RUSTFLAGS: -C target-feature=+crt-static
+        run: |
+          cargo xwin clippy --release --locked --target x86_64-pc-windows-msvc --all-targets -- -D warnings
+          cargo xwin build --release --locked --target x86_64-pc-windows-msvc
+      - name: macOS
+        env:
+          # The linker signs the arm64 program; stripping it afterwards would break the signature.
+          CARGO_PROFILE_RELEASE_STRIP: "false"
+        run: |
+          export ZWIN_GUEST_EXE="$PWD/target/x86_64-pc-windows-msvc/release/zwin.exe"
+          cargo zigbuild --release --locked --target aarch64-apple-darwin
+          cargo zigbuild --release --locked --target x86_64-apple-darwin
+      - name: Package
+        run: |
+          mkdir dist
+          for target in aarch64-apple-darwin x86_64-apple-darwin; do
+            tar -czf "dist/zwin-$target.tar.gz" -C "target/$target/release" zwin -C "$PWD" README.md LICENSE
+          done
+          zip -j dist/zwin-x86_64-pc-windows-msvc.zip target/x86_64-pc-windows-msvc/release/zwin.exe README.md LICENSE
+          cd dist
+          sha256sum -- * > SHA256SUMS
+          cat SHA256SUMS
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dist
+          path: dist
+          if-no-files-found: error
+
+  test-macos:
+    needs: build
+    strategy:
+      matrix:
+        include:
+          - { runner: macos-15, arch: arm64 }
+          - { runner: macos-15-intel, arch: x86_64 }
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
+      - uses: actions/download-artifact@v8
+        with:
+          name: dist
+          path: dist/latest/download
+      - name: Install with every shell
+        run: |
+          export ZWIN_DOWNLOAD_URL="file://$PWD/dist"
+          for shell in sh bash zsh; do
+            "$shell" install.sh --dir "$RUNNER_TEMP/$shell" --arch ${{ matrix.arch }}
+            "$RUNNER_TEMP/$shell/zwin" --version
+          done
+          "$RUNNER_TEMP/sh/zwin" exec --help
+          [ "${{ matrix.arch }}" != arm64 ] || codesign --verify --verbose "$RUNNER_TEMP/sh/zwin"
+      - run: cargo test --locked
+
+  test-windows:
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo test --locked
