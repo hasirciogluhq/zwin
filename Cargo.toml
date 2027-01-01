@@ -1,6 +1,6 @@
 [package]
 name = "zwin"
-version = "0.1.0"
+version = "1.0.0"
 edition = "2021"
 rust-version = "1.85"
 description = "Run programs, load drivers and edit the registry in a Windows test VM, from one command line"
