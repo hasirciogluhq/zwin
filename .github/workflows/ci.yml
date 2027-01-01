@@ -50,6 +50,11 @@ jobs:
       - uses: mlugg/setup-zig@v2
         with:
           version: 0.15.2
+      # The Windows SDK, which cargo-xwin would download from Microsoft every time.
+      - uses: actions/cache@v6
+        with:
+          path: ~/.cache/cargo-xwin
+          key: cargo-xwin-x86_64-v1
       - name: Windows
         env:
           RUSTFLAGS: -C target-feature=+crt-static
